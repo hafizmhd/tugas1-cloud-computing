@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weather Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .hourly-forecast-container::-webkit-scrollbar {
+      height: 8px;
+    }
+    .hourly-forecast-container::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+    }
+    .hourly-forecast-container::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.3);
+      border-radius: 4px;
+    }
+    .hourly-forecast-container::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.5);
+    }
+  </style>
+  <style>
+    
+  </style>
+</head>
+<body class="bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-white">
+
+  <!-- Main Container -->
+  <div class="max-w-4xl mx-auto p-4 md:p-8">
+
+    <!-- Upper Container (Current Weather) -->
+    <div class="bg-white dark:bg-zinc-800 shadow-lg rounded-2xl p-6 md:p-8 mb-6">
+
+      <!-- Location & Date -->
+      <div class="flex justify-between items-center mb-6">
+
+        <!-- Location -->
+        <div>
+          <h1 class="text-2xl md:text-3xl font-bold text-blue-600 dark:text-blue-400"> Keputih, Sukolilo </h1>
+          <p class="text-zinc-500 dark:text-zinc-400">Current forecast</p>
+        </div>
+
+        <!-- Current Time (JS inject time)-->
+        <div id="current-time" class="text-right text-lg md:text-xl font-semibold text-zinc-700 dark:text-zinc-300">
+          Loading Time...
+        </div>
+      </div>
+
+      <!-- Display Current Weather Data -->
+      <div class="flex flex-col md:flex-row items-center justify-around text-center md:text-left">
+
+        <!-- ICON -->
+        <div id="current-weather-icon" class="h-32 md:w-48 md:h-48 text-yellow-500 dark:text-yellow-400">
+          Weather Icon
+        </div>
+
+        <!-- Temperature -->
+        <div class="my-4 md:my-0 md:ml-8">
+          <div id="current-temp" class="text-6xl md:text-8xl font-bold">
+            --°
+          </div>
+        </div>
+
+        <!-- Precipitation Prob. & Weather Description -->
+        <div class="md:ml-8 text-left">
+          <div id="current-precip" class="text-xl md:text-2xl font-medium text-blue-500 dark:text-blue-400">
+            Precip: --%
+          </div>
+          <div id="current-weather-desc" class="text-lg md:text-xl text-zinc-500 md:text-zinc-400">
+            Loading...
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lower Container -->
+    <div class="bg-white dark:bg-zinc-800 shadow-lg rounded-2xl p-6 md:p-8">
+
+      <h2 class="text-xl font-bold mb-4">24-Hour Forecast</h2>
+
+      <div id="hourly-forecast-container"
+           class="hourly-forecast-container flex space-x-4 overflow-x-auto pb-4">
+        
+        <!-- Hourly forecast data -->
+        <p class="text-zinc-500 dark:text-zinc-400">Loading Forecast...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Script -->
+  <script>
+    const currentTimeEl = document.getElementById('current-time');
+    const currentTempEl = document.getElementById('current-temp');
+    const currentPrecipEl = document.getElementById('current-precip');
+    const currentWeatherIconEl = document.getElementById('current-weather-icon');
+    const currentWeatherDescEl = document.getElementById('current-weather-desc');
+    const hourlyForecastContainer = document.getElementById('hourly-forecast-container');
+    const descJsonPath = '/public/src/descriptions.json';
+
+    let descObj;
+
+    // Fetch weather code interpretation & icon
+    const fetchDesc = async () => {
+      try {
+        descObj = await fetch(descJsonPath);
+        descObj = await descObj.json();
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    const getWeatherDesc = (code, is_day) => {
+      if (is_day) {
+        return descObj[code].day;
+      }
+      return descObj[code].night;
+    }
+
+    // Update Time
+    const updateLiveTime = () => {
+      const now = new Date();
+      const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true };
+      const dateOptions = { weekday: 'long', month: 'long', day: 'numeric' };
+      
+      currentTimeEl.innerHTML = `
+          ${now.toLocaleDateString(undefined, dateOptions)}<br>
+          ${now.toLocaleTimeString(undefined, timeOptions)}
+      `;
+    }
+
+    // Fetch weather data from database
+    const fetchWeatherData = async () => {
+      const data = await fetch('/api/weather');
+      return await data.json();
+    }
+
+    const populateUI = (data) => {
+      if (!data || data.length === 0) {
+        console.error("No weather data provided.");
+        hourlyForecastContainer.innerHTML = `<p class="text-red-500">Could not load weather data.</p>`;
+        return;
+      }
+
+      // Populate current weather
+      const currentHourData = data[0];
+      const currentWeatherDesc = getWeatherDesc(currentHourData.weather_code, currentHourData.is_day);
+
+      currentTempEl.textContent = `${Math.round(currentHourData.temperature_2m)}°C`;
+      currentPrecipEl.textContent = `Precip: ${currentHourData.precipitation_probability}%`;
+      currentWeatherIconEl.innerHTML = `<img class="w-full h-full" src="${currentWeatherDesc.image}"/>`;
+      currentWeatherDescEl.textContent = currentWeatherDesc.description;
+
+      // Populate 24-Hour Forecast
+      hourlyForecastContainer.innerHTML = "";
+
+      const next24Hours = data.slice(0, 24);
+
+      next24Hours.forEach((hourData) => {
+        const hourDesc = getWeatherDesc(hourData.weather_code, hourData.is_day);
+        const date = new Date(hourData.time);
+
+        // Format time
+        const hourString = date.toLocaleTimeString(undefined, {
+          hour:"numeric",
+          hour12: true
+        });
+
+        const card = document.createElement('div');
+        card.className = "flex-shrink-0 w-24 text-center p-4 rounded-xl bg-zinc-50 dark:bg-zinc-700/50";
+
+        card.innerHTML = `
+          <!-- Time -->
+          <div class="font-medium text-sm text-zinc-700 dark:text-zinc-300 mb-1">
+            ${hourString}
+          </div>
+          <!-- Icon -->
+          <div class="w-15 h-15 mx-auto text-blue-500 dark:text-blue-400 mb-1">
+            <img class="w-full h-full" src="${hourDesc.image}"/>
+          </div>
+          <!-- Temperature -->
+          <div class="font-bold text-lg mb-1">
+            ${Math.round(hourData.temperature_2m)}°C
+          </div>
+          <!-- Precipitation -->
+          <div class="text-xs font-medium text-blue-500 dark:text-blue-400">
+            ${hourData.precipitation_probability}%
+          </div>
+        `;
+        hourlyForecastContainer.appendChild(card)
+      });
+    }
+
+    const initializeWeatherApp = async () => {
+      updateLiveTime();
+      setInterval(updateLiveTime, 1000);
+
+      try {
+        await fetchDesc();
+        const weatherData = await fetchWeatherData();
+        populateUI(weatherData);
+      } catch (error) {
+        console.error("Failed to initialize weather app:", error);
+        hourlyForecastContainer.innerHTML = `<p class="text-red-500">Error: ${error.message}</p>`;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', initializeWeatherApp);
+
+  </script>
+</body>
+</html>
